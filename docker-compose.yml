@@ -1,0 +1,154 @@
+# ==============================================================================
+# Homelab Docker Server — Stack de infraestructura y aplicación full-stack
+# ==============================================================================
+# Redes aisladas:
+#   - app_net:   tráfico interno entre base de datos, API y frontend
+#   - infra_net: servicios de administración y acceso web en la LAN
+#
+# Seguridad:
+#   - app-db (5432), app-api (3000) y guacd (4822) NO publican puertos
+#     al host; solo son accesibles desde sus redes internas.
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # Stack de aplicación web full-stack (PostgreSQL + API Node + SPA Nginx)
+  # ----------------------------------------------------------------------------
+  app-db:
+    image: postgres:16-alpine
+    container_name: app-db
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-app_db}
+      POSTGRES_USER: ${POSTGRES_USER:-app_user}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Configura POSTGRES_PASSWORD en .env}"
+    volumes:
+      - app_pgdata:/var/lib/postgresql/data
+      - ${APP_DIR:-./app}/backend/db/migrations:/docker-entrypoint-initdb.d:ro
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app-api:
+    build: ${APP_DIR:-./app}/backend
+    container_name: app-api
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      NODE_OPTIONS: "--max-old-space-size=384"
+      DATABASE_URL: "${DATABASE_URL:?Configura DATABASE_URL en .env}"
+      JWT_SECRET: "${JWT_SECRET:?Configura JWT_SECRET en .env}"
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+    depends_on:
+      app-db:
+        condition: service_healthy
+    networks:
+      - app_net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  app-web:
+    build: ${APP_DIR:-./app}/frontend
+    container_name: app-web
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "${APP_WEB_PORT:-8080}:80"
+    depends_on:
+      - app-api
+    networks:
+      - app_net
+      - infra_net
+
+  # ----------------------------------------------------------------------------
+  # Servicios de infraestructura y administración
+  # ----------------------------------------------------------------------------
+  adminer:
+    image: adminer:latest
+    container_name: adminer
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "${ADMINER_PORT:-8082}:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: app-db
+    depends_on:
+      app-db:
+        condition: service_healthy
+    networks:
+      - app_net
+      - infra_net
+
+  filebrowser:
+    image: filebrowser/filebrowser:s6
+    container_name: filebrowser
+    restart: unless-stopped
+    mem_limit: 256m
+    ports:
+      - "${FILEBROWSER_PORT:-8081}:80"
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Europe/Madrid}
+    volumes:
+      - ${DATA_DIR:-./data}:/srv
+      - ./filebrowser/filebrowser.db:/database/filebrowser.db
+      - ./filebrowser/settings.json:/config/settings.json
+    networks:
+      - infra_net
+
+  guacd:
+    image: guacamole/guacd:latest
+    container_name: guacd
+    restart: unless-stopped
+    mem_limit: 128m
+    # guacd es quien abre el socket TCP hacia el servidor SSH del host
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - infra_net
+
+  guacamole:
+    image: guacamole/guacamole:latest
+    container_name: guacamole
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "${GUACAMOLE_PORT:-8085}:8080"
+    environment:
+      GUACD_HOSTNAME: guacd
+      GUACAMOLE_HOME: /etc/guacamole
+      JAVA_OPTS: "-Xmx384m"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./guacamole:/etc/guacamole:ro
+    depends_on:
+      - guacd
+    networks:
+      - infra_net
+
+networks:
+  app_net:
+    driver: bridge
+  infra_net:
+    driver: bridge
+
+volumes:
+  app_pgdata:

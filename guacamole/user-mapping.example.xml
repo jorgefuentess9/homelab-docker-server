@@ -1,0 +1,17 @@
+<!--
+  Plantilla de configuración para Apache Guacamole.
+  Copia este archivo como guacamole/user-mapping.xml (ignorado por Git)
+  y sustituye los valores genéricos por tu usuario y contraseña reales.
+  Documentación oficial (incluye soporte para hashes MD5/SHA-256):
+  https://guacamole.apache.org/doc/gug/configuring-guacamole.html
+-->
+<user-mapping>
+    <authorize username="tu_usuario" password="CAMBIA_ESTA_PASSWORD">
+        <connection name="Servidor Ubuntu (SSH)">
+            <protocol>ssh</protocol>
+            <param name="hostname">host.docker.internal</param>
+            <param name="port">22</param>
+            <param name="username">tu_usuario</param>
+        </connection>
+    </authorize>
+</user-mapping>

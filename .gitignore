@@ -1,0 +1,41 @@
+# Variables de entorno y secretos
+.env
+.env.*
+!.env.example
+
+# Credenciales reales de Apache Guacamole (solo se versiona la plantilla)
+guacamole/user-mapping.xml
+
+# Bases de datos locales y dumps SQL
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sql
+*.sql.gz
+*.dump
+
+# Directorios de datos persistentes y copias de seguridad
+data/
+datos/
+backups/
+
+# Código fuente de la aplicación desplegada (gestionado en su propio repositorio)
+app/
+
+# Logs, empaquetados y archivos temporales
+*.log
+*.tmp
+*.bak
+*.tar.gz
+
+# Archivos del sistema operativo y editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
