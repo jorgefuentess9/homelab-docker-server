@@ -2,10 +2,10 @@
 
 Infraestructura reproducible de un servidor casero Linux (*Home Lab*) montado reutilizando un PC de sobremesa antiguo con **Ubuntu Server 26.04.1 LTS** y **Docker Compose**, diseñado para operar 24/7 con bajo consumo de recursos, aislamiento de red, copias de seguridad automatizadas y despliegue de una aplicación web full-stack.
 
-[![Ubuntu Server](https://img.shields.io/badge/Ubuntu%20Server-26.04.1%20LTS-E95420?style=flat-square&labelColor=12171f&logo=ubuntu&logoColor=E95420)](https://ubuntu.com/download/server)
-[![Docker](https://img.shields.io/badge/Docker-29.10.1-2496ED?style=flat-square&labelColor=12171f&logo=docker&logoColor=2496ED)](https://www.docker.com/)
-[![Docker Compose](https://img.shields.io/badge/Compose-v5.8.1-2496ED?style=flat-square&labelColor=12171f&logo=docker&logoColor=2496ED)](https://docs.docker.com/compose/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20Alpine-4169E1?style=flat-square&labelColor=12171f&logo=postgresql&logoColor=699ECA)](https://www.postgresql.org/)
+[![Ubuntu Server](./assets/badges/ubuntu.svg)](https://ubuntu.com/download/server)
+[![Docker](./assets/badges/docker.svg)](https://www.docker.com/)
+[![Docker Compose](./assets/badges/compose.svg)](https://docs.docker.com/compose/)
+[![PostgreSQL](./assets/badges/postgresql.svg)](https://www.postgresql.org/)
 
 > **Portfolio y código:** [jorgefuentes.dev](https://jorgefuentes.dev) · [github.com/jorgefuentess9](https://github.com/jorgefuentess9)
 
@@ -115,6 +115,8 @@ Todos los contenedores cuentan con `restart: unless-stopped` y límites explíci
 
 ```text
 homelab-docker-server/
+├── assets/
+│   └── badges/                     # Badges SVG locales del README (sin dependencias externas)
 ├── docker-compose.yml              # Orquestación de los 7 servicios, redes y límites de RAM
 ├── .env.example                    # Plantilla documentada de variables de entorno
 ├── .gitignore                      # Bloquea .env, *.db, *.sql.gz, backups/, data/ y credenciales XML
