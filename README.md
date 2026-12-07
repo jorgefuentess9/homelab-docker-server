@@ -2,11 +2,7 @@
 
 Infraestructura reproducible de un servidor casero Linux (*Home Lab*) montado reutilizando un PC de sobremesa antiguo con **Ubuntu Server 26.04.1 LTS** y **Docker Compose**, diseñado para operar 24/7 con bajo consumo de recursos, aislamiento de red, copias de seguridad automatizadas y despliegue de una aplicación web full-stack.
 
-[![Ubuntu Server](https://img.shields.io/badge/Ubuntu_Server-26.04.1_LTS-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/download/server)
-[![Docker](https://img.shields.io/badge/Docker-29.10.1-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
-[![Docker Compose](https://img.shields.io/badge/Compose-v5.8.1-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16_Alpine-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-
+> **Stack:** `Ubuntu Server 26.04.1 LTS` · `Docker 29.10.1` · `Compose v5.8.1` · `PostgreSQL 16 Alpine`  
 > **Portfolio y código:** [jorgefuentes.dev](https://jorgefuentes.dev) · [github.com/jorgefuentess9](https://github.com/jorgefuentess9)
 
 ---
