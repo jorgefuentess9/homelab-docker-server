@@ -1,12 +1,19 @@
 <!--
-  Plantilla de configuración para Apache Guacamole.
+  Plantilla de configuración para Apache Guacamole con contraseña en hash SHA-256.
   Copia este archivo como guacamole/user-mapping.xml (ignorado por Git)
-  y sustituye los valores genéricos por tu usuario y contraseña reales.
-  Documentación oficial (incluye soporte para hashes MD5/SHA-256):
+  y sustituye los valores genéricos por tu usuario y el hash SHA-256 en minúsculas.
+
+  Generar el hash sin dejar la contraseña en el historial de la shell:
+    read -rs PASS; printf %s "$PASS" | sha256sum; unset PASS
+
+  Documentación oficial:
   https://guacamole.apache.org/doc/gug/configuring-guacamole.html
 -->
 <user-mapping>
-    <authorize username="tu_usuario" password="CAMBIA_ESTA_PASSWORD">
+    <authorize
+        username="tu_usuario"
+        password="reemplaza_por_hash_sha256_en_minusculas_de_64_caracteres"
+        encoding="sha256">
         <connection name="Servidor Ubuntu (SSH)">
             <protocol>ssh</protocol>
             <param name="hostname">host.docker.internal</param>
