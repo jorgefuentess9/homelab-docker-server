@@ -1,6 +1,6 @@
 # Homelab Docker Server
 
-Infraestructura reproducible de un servidor casero Linux (*Home Lab*) montado reutilizando un PC de sobremesa antiguo con **Ubuntu Server 26.04.1 LTS** y **Docker Compose**, diseñado para operar 24/7 con bajo consumo de recursos, aislamiento de red, copias de seguridad automatizadas y despliegue de una aplicación web full-stack.
+Configuración de un servidor casero Linux montado reutilizando una torre ATX antigua con **Ubuntu Server 26.04.1 LTS** y **Docker Compose**. Aloja 6 contenedores en ejecución continua (stack full-stack + nube de archivos + acceso SSH web), **Adminer** bajo demanda, copias de seguridad diarias de base de datos y configuración, y vigilancia del disco con `smartd`.
 
 [![Ubuntu Server](./assets/badges/ubuntu.svg)](https://ubuntu.com/download/server)
 [![Docker](./assets/badges/docker.svg)](https://www.docker.com/)
@@ -11,75 +11,82 @@ Infraestructura reproducible de un servidor casero Linux (*Home Lab*) montado re
 
 ---
 
-## Descripción del proyecto
+## Hardware y estado del disco
 
-Este repositorio documenta y empaqueta la configuración de infraestructura como código (IaC) necesaria para transformar una torre ATX en desuso en un servidor doméstico modular con 7 contenedores Docker en ejecución continua:
-
-- **Stack de aplicación full-stack:** PostgreSQL 16 en red privada, API REST en Node 22 + Express + TypeScript y SPA en Angular 21 servida con `nginx:alpine` como proxy inverso (`/api/`).
-- **Servicios de infraestructura:** nube privada de archivos con **FileBrowser**, gestión web de base de datos con **Adminer** y acceso SSH desde el navegador con **Apache Guacamole** (`guacamole` + `guacd`).
-- **Operación y resiliencia:** dos redes Docker aisladas (`app_net` e `infra_net`), límites estrictos de RAM por servicio, endurecimiento para operación 24/7 (`systemd` + `udev`/`iw`) y backups diarios automatizados de PostgreSQL con retención de 14 días.
-
----
-
-## Hardware reutilizado
-
-| Componente | Especificación verificada | Notas técnicas |
+| Componente | Especificación verificada | Notas |
 | --- | --- | --- |
-| **Formato / Fuente** | Torre ATX con fuente interna AC/220V (IEC C14) | Sin adaptador externo; operación diaria *headless* por SSH |
-| **Placa base** | ASUS P8H77-M (BIOS 1306) | Soporte UEFI/BIOS y virtualización por hardware |
-| **CPU** | Intel Core i5-3450 @ 3.10 GHz | 4 núcleos físicos / 4 hilos, VT-x habilitado |
-| **Memoria RAM** | 8 GB DDR3 (1333 MHz) | ~7,4 GB útiles |
-| **Almacenamiento** | HDD SATA 2 TB (WDC WD20EARX) | Volumen raíz LVM ampliado de 100 GB a **1,8 TB útiles** |
-| **Red inalámbrica** | Adaptador USB Dual-Band 5 GHz (Realtek RTL8812BU) | 802.11ac, soporte nativo en kernel Linux 6.2+ (`rtw88_8822bu`) |
-| **Sistema operativo** | Ubuntu Server 26.04.1 LTS | Kernel Linux `7.0.0-48-generic x86_64`, sin GUI ni cifrado LUKS |
-| **Motor de contenedores** | Docker Engine 29.10.1 + Compose v5.8.1 | Instalados desde el repositorio oficial `apt` de Docker |
+| **Formato / Fuente** | Torre ATX, fuente interna AC/220V (IEC C14) | Uso diario *headless* por SSH |
+| **Placa base** | ASUS P8H77-M (BIOS 1306) | UEFI/BIOS y virtualización activa |
+| **CPU** | Intel Core i5-3450 @ 3.10 GHz | 4 núcleos / 4 hilos, VT-x |
+| **Memoria RAM** | 8 GB DDR3 (`6.7Gi` útiles) | Swap configurada: `4.0Gi` (`0B` usada) |
+| **Almacenamiento** | WDC WD20EARX 2 TB HDD SATA | Volumen raíz LVM ampliado de 100 GB a `1.8T` |
+| **Red** | Wi-Fi USB Realtek RTL88x2bu (5 GHz) | Sin cable hasta el router (Ethernet sin enlace) |
+| **Sistema operativo** | Ubuntu Server 26.04.1 LTS | Kernel Linux 7.0, sin GUI ni cifrado LUKS |
+| **Contenedores** | Docker 29.10.1 + Compose v5.8.1 | Instalados desde el repositorio oficial `apt` |
+
+### Salud del disco (SMART)
+
+Al tratarse de un disco mecánico WD Green con años de uso, audité su estado con `smartmontools` y dejé el servicio **`smartd`** activo para vigilarlo en segundo plano:
+
+| Parámetro (`smartctl`) | Valor medido |
+| --- | --- |
+| **Estado general** | `PASSED` |
+| **Horas de encendido** | `20.152 h` |
+| **Sectores reasignados / pendientes / errores CRC** | `0` / `0` / `0` |
+| **Temperatura** | `26 ºC` |
+| **`Load_Cycle_Count`** | `181.081` *(corregido con `idle3ctl -d`, ver [Problemas resueltos](#problemas-reales-resueltos))* |
 
 ---
 
-## Comparativa de rendimiento (Antes vs. Después)
+## Antes vs. Después
 
-Al sustituir el Windows 10 preinstalado por Ubuntu Server 26.04.1 LTS sin entorno gráfico y contenedores ligeros sobre Alpine/Linux, el mismo hardware pasó de estar saturado en reposo a alojar 7 servicios con amplio margen térmico y de memoria:
-
-| Métrica | Antes (Windows 10) | Después (Ubuntu Server 26.04.1 LTS, Kernel 7.0) |
+| Métrica | Antes (Windows 10) | Ahora (Ubuntu Server 26.04.1 LTS) |
 | --- | --- | --- |
-| **RAM en reposo** | ~3,4 GB (~46 %) | **~4 %** (>7 GB libres) |
-| **RAM con 7 contenedores activos** | No viable con fluidez | **~15 % total** (0 % swap, ~41 °C) |
-| **Disco mecánico (WD20EARX)** | Saturado al 100 % (>100 ms de latencia media) | Sin cuello de botella en reposo (~0,6 % usado de 1,8 TB) |
-| **Espacio útil en raíz (`/`)** | Partición de escritorio | Volumen LVM ampliado de 100 GB por defecto a **1,8 TB** |
-| **Administración** | Local con monitor y teclado | 100 % remota por SSH y portal web (Apache Guacamole) |
+| **RAM usada** | ~3,4 GB en reposo | `1.0Gi` usados de `6.7Gi` totales con 6 contenedores activos (`5.7Gi` disponibles) |
+| **Swap** | Paginación frecuente | `0B` usada de `4.0Gi` |
+| **Disco mecánico (WD20EARX)** | Saturado al 100 % (>100 ms de latencia media) | `13G` usados de `1.8T` útiles en `/`, sin cuello de botella en reposo |
+| **Administración** | Local con monitor y teclado | Remota por SSH y Apache Guacamole |
 
 ---
 
-## Arquitectura
+## Arquitectura y red
 
-La pila separa el tráfico en dos redes bridge de Docker: `app_net` (aislada para la aplicación y la base de datos) e `infra_net` (servicios de administración y entrada web). Ni PostgreSQL (`5432`), ni la API (`3000`), ni `guacd` (`4822`) publican puertos en el host.
+El stack separa los contenedores en dos redes bridge de Docker:
+
+- **`app_net`:** `app-db` (`5432` interno), `app-api` (`3000` interno), `app-web` (`8080` en host) y `adminer` (`8082`, solo bajo demanda mediante `profiles: ["admin"]`). Ni `app-web` ni `adminer` están conectados a `infra_net`.
+- **`infra_net`:** `filebrowser` (`8081`), `guacamole` (`8085`) y `guacd` (`4822` interno, único contenedor con `extra_hosts` hacia `host.docker.internal`).
+
+**Notas reales sobre red y firewall:**
+- El servidor funciona por **Wi-Fi USB (Realtek RTL88x2bu)** porque no llega cable de red hasta su ubicación (la interfaz Ethernet de la placa no tiene enlace).
+- Los puertos publicados por Docker escuchan en **`0.0.0.0`** (accesibles desde toda la LAN) y **Docker inserta sus propias reglas saltándose `ufw`**. El acceso permanece acotado a la red local porque no hay puertos abiertos en el router.
 
 ```mermaid
 flowchart LR
-    Client["Cliente en red local (192.168.1.X)"]
+    Client["Cliente en la LAN (192.168.1.X)"]
+    Peer["Segundo equipo en la LAN (copia scp)"]
 
     subgraph Host["Ubuntu Server 26.04.1 LTS (Host Docker)"]
-        subgraph InfraNet["Red bridge: infra_net"]
+        subgraph AppNet["Red bridge: app_net"]
             Web["app-web (Angular 21 + Nginx :8080)"]
-            FB["filebrowser (:8081)"]
-            Adminer["adminer (:8082)"]
-            Guac["guacamole (:8085 /guacamole)"]
-            Guacd["guacd (:4822 interno)"]
+            API["app-api (Node 22 + Express :3000 interno)"]
+            DB[("app-db (postgres:16.16-alpine :5432 interno)")]
+            Adminer["adminer:6.3.1 (:8082, perfil admin)"]
         end
 
-        subgraph AppNet["Red bridge: app_net"]
-            API["app-api (Node 22 + Express :3000 interno)"]
-            DB[("app-db (PostgreSQL 16 :5432 interno)")]
+        subgraph InfraNet["Red bridge: infra_net"]
+            FB["filebrowser:v2.63.23-s6 (:8081)"]
+            Guac["guacamole:1.6.0 (:8085 /guacamole)"]
+            Guacd["guacd:1.6.0 (:4822 interno)"]
         end
 
         SSH["OpenSSH Server (host.docker.internal:22)"]
-        LVM[("Volumen LVM 1,8 TB (/data y /backups)")]
-        Cron["Cron diario 03:30 (scripts/backup-db.sh)"]
+        LVM[("Volumen LVM 1.8T (/data y /backups)")]
+        Cron["Cron 03:30 (scripts/backup-db.sh)"]
     end
 
     Client -- "HTTP :8080" --> Web
     Client -- "HTTP :8081" --> FB
-    Client -- "HTTP :8082" --> Adminer
+    Client -- "HTTP :8082 (bajo demanda)" --> Adminer
     Client -- "HTTP :8085" --> Guac
     Client -- "SSH :22" --> SSH
 
@@ -89,25 +96,66 @@ flowchart LR
     Guac --> Guacd
     Guacd -- "TCP :22 via host-gateway" --> SSH
     FB --> LVM
-    Cron -- "pg_dump | gzip" --> DB
+    Cron -- "pg_dump + config tar.gz" --> DB
     Cron -- "Retención 14 días" --> LVM
+    LVM -- "Copia diaria scp" --> Peer
 ```
 
 ---
 
-## Servicios y límites de memoria
+## Servicios y versiones fijadas
 
-Todos los contenedores cuentan con `restart: unless-stopped` y límites explícitos de RAM (`mem_limit`) para evitar *OOM kills* sobre los 8 GB DDR3 del equipo. La suma máxima reservada entre los 7 servicios es de **2.176 MB** (~2,1 GB).
+Todas las imágenes llevan versión exacta fijada (sin `:latest`) y límites explícitos de memoria (`mem_limit`). En operación habitual corren **6 contenedores** (tope conjunto: **2.048 MB**); `adminer` solo se levanta cuando hace falta inspeccionar la base de datos.
 
-| Contenedor | Imagen / Stack | Red(es) | Puerto | `mem_limit` | Función |
+| Contenedor | Imagen / Stack | Red | Puerto | `mem_limit` | Función |
 | --- | --- | --- | --- | --- | --- |
-| `app-db` | `postgres:16-alpine` | `app_net` | `5432` *(solo interno)* | 512 MB | Base de datos relacional PostgreSQL con `healthcheck` (`pg_isready`) |
-| `app-api` | Node 22 + Express + TS | `app_net` | `3000` *(solo interno)* | 512 MB | API REST (`/api/health`), `NODE_OPTIONS="--max-old-space-size=384"` |
-| `app-web` | Angular 21 + `nginx:alpine` | `app_net`, `infra_net` | `8080` (LAN) | 128 MB | Frontend SPA + proxy inverso `/api/` hacia `app-api` |
-| `adminer` | `adminer:latest` | `app_net`, `infra_net` | `8082` (LAN) | 128 MB | Gestor web ligero para PostgreSQL |
-| `filebrowser` | `filebrowser/filebrowser:s6` | `infra_net` | `8081` (LAN) | 256 MB | Nube privada de archivos sobre el volumen del servidor |
-| `guacd` | `guacamole/guacd:latest` | `infra_net` | `4822` *(solo interno)* | 128 MB | Daemon proxy de protocolos (SSH/RDP) con `extra_hosts` al host |
-| `guacamole` | `guacamole/guacamole:latest` | `infra_net` | `8085` (`/guacamole`) | 512 MB | Portal web de acceso remoto (`JAVA_OPTS="-Xmx384m"`) |
+| `app-db` | `postgres:16.16-alpine` | `app_net` | `5432` *(interno)* | `512m` | Base de datos PostgreSQL con `healthcheck` (`pg_isready`) |
+| `app-api` | Node 22 + Express + TS | `app_net` | `3000` *(interno)* | `512m` | API REST (`/api/health`), `NODE_OPTIONS="--max-old-space-size=384"` |
+| `app-web` | Angular 21 + `nginx:alpine` | `app_net` | `8080` (LAN) | `128m` | Frontend SPA + proxy inverso `/api/` hacia `app-api` |
+| `adminer` | `adminer:6.3.1` | `app_net` | `8082` (LAN, bajo demanda) | `128m` | Gestor web de PostgreSQL (`profiles: ["admin"]`) |
+| `filebrowser` | `filebrowser/filebrowser:v2.63.23-s6` | `infra_net` | `8081` (LAN) | `256m` | Nube privada de archivos sobre el volumen LVM |
+| `guacd` | `guacamole/guacd:1.6.0` | `infra_net` | `4822` *(interno)* | `128m` | Proxy de protocolos SSH/RDP con `extra_hosts` hacia el host |
+| `guacamole` | `guacamole/guacamole:1.6.0` | `infra_net` | `8085` (`/guacamole`) | `512m` | Portal web remoto (`JAVA_OPTS="-Xmx384m"`) |
+
+### Uso de Adminer bajo demanda
+
+`adminer` no arranca con `docker compose up -d` para no dejar un cliente de base de datos abierto permanentemente:
+
+```bash
+# Levantar solo cuando haga falta
+docker compose --profile admin up -d adminer
+
+# Parar al terminar
+docker compose stop adminer
+```
+
+---
+
+## Evidencias (mediciones reales)
+
+Salidas reales capturadas sobre el servidor con los 6 contenedores habituales activos (`adminer` detenido):
+
+### Memoria (`free -h`) y disco (`df -h /`)
+
+```text
+               total        used        free      shared  buff/cache   available
+Mem:           6.7Gi       1.0Gi       ...         ...         ...         5.7Gi
+Swap:          4.0Gi          0B       4.0Gi
+
+Filesystem                         Size  Used Avail Use% Mounted on
+/dev/mapper/ubuntu--vg-ubuntu--lv  1.8T   13G  ...   ... /
+```
+
+### Consumo por contenedor (`docker stats --no-stream`)
+
+| Contenedor | Memoria usada / Límite |
+| --- | --- |
+| `guacamole` | `168MiB / 512MiB` |
+| `app-db` | `44.69MiB / 512MiB` |
+| `app-api` | `16.66MiB / 512MiB` |
+| `filebrowser` | `13.12MiB / 256MiB` |
+| `guacd` | `10.46MiB / 128MiB` |
+| `app-web` | `4.754MiB / 128MiB` |
 
 ---
 
@@ -116,18 +164,19 @@ Todos los contenedores cuentan con `restart: unless-stopped` y límites explíci
 ```text
 homelab-docker-server/
 ├── assets/
-│   └── badges/                     # Badges SVG locales del README (sin dependencias externas)
-├── docker-compose.yml              # Orquestación de los 7 servicios, redes y límites de RAM
+│   └── badges/                     # Badges SVG locales del README
+├── docker-compose.yml              # Stack con imágenes fijadas, redes y perfil admin
 ├── .env.example                    # Plantilla documentada de variables de entorno
-├── .gitignore                      # Bloquea .env, *.db, *.sql.gz, backups/, data/ y credenciales XML
-├── .gitattributes                  # Fuerza LF en scripts y archivos de configuración
+├── .gitignore                      # Bloquea .env, *.db, *.sql.gz, *.tar.gz, backups/, data/, app/
+├── .gitattributes                  # Fuerza finales de línea LF
 ├── filebrowser/
-│   └── settings.json               # Configuración base válida para FileBrowser
+│   └── settings.json               # JSON mínimo válido para FileBrowser
 ├── guacamole/
 │   ├── guacamole.properties        # Conexión interna hacia guacd:4822
-│   └── user-mapping.example.xml    # Plantilla de conexión SSH hacia el host
+│   └── user-mapping.example.xml    # Plantilla SSH con hash SHA-256
 ├── scripts/
-│   └── backup-db.sh                # Backup comprimido de PostgreSQL con retención de 14 días
+│   └── backup-db.sh                # Backup diario de PostgreSQL + configuración
+├── LICENSE                         # MIT
 └── README.md
 ```
 
@@ -135,18 +184,18 @@ homelab-docker-server/
 
 ## Guía rápida de despliegue
 
-### 1. Preparación base del servidor Linux
+### 1. Preparación base en Ubuntu Server
 
-Tras instalar Ubuntu Server 26.04.1 LTS con OpenSSH Server y Docker Engine + Compose desde el repositorio oficial de Docker:
+Tras instalar Ubuntu Server 26.04.1 LTS con OpenSSH Server y Docker desde el repositorio oficial `apt`:
 
 ```bash
-# Ampliar el volumen lógico LVM por defecto (100 GB) al 100 % del disco disponible (1,8 TB)
+# Ampliar el volumen LVM por defecto (100 GB) al resto del disco (1.8T)
 sudo lvextend -l +100%FREE /dev/ubuntu-vg/ubuntu-lv
 sudo resize2fs /dev/ubuntu-vg/ubuntu-lv
 df -h /
 ```
 
-### 2. Clonar y configurar variables de entorno
+### 2. Clonar y configurar `.env`
 
 ```bash
 git clone https://github.com/jorgefuentess9/homelab-docker-server.git
@@ -154,16 +203,14 @@ cd homelab-docker-server
 
 cp .env.example .env
 chmod 600 .env
-```
 
-Genera credenciales seguras y edita `.env` (actualizando también `CORS_ORIGIN` con tu IP local `192.168.1.X`):
-
-```bash
 openssl rand -hex 16   # Para POSTGRES_PASSWORD y DATABASE_URL
 openssl rand -hex 32   # Para JWT_SECRET
 ```
 
-### 3. Inicializar archivos locales ignorados por Git
+Edita `.env` con las credenciales generadas y sustituye `192.168.1.X` en `CORS_ORIGIN` por la IP local de tu servidor.
+
+### 3. Preparar FileBrowser y Guacamole (hash SHA-256)
 
 ```bash
 mkdir -p data backups
@@ -171,51 +218,42 @@ touch filebrowser/filebrowser.db
 
 cp guacamole/user-mapping.example.xml guacamole/user-mapping.xml
 chmod 600 guacamole/user-mapping.xml
-# Edita guacamole/user-mapping.xml con tu usuario y contraseña reales
+
+# Generar hash SHA-256 en minúsculas sin guardar la contraseña en el historial de la shell
+read -rs PASS; printf %s "$PASS" | sha256sum; unset PASS
 ```
 
-### 4. Desplegar los contenedores
+Pega el hash resultante en el atributo `password` de `guacamole/user-mapping.xml` manteniendo `encoding="sha256"`.
 
-- **Stack completo (infraestructura + aplicación full-stack):** coloca el código de tu aplicación (`backend/` y `frontend/`) en la ruta indicada en `APP_DIR` (`./app` por defecto) y ejecuta:
+### 4. Arrancar servicios
 
-  ```bash
-  docker compose up -d --build
-  ```
+```bash
+# Stack completo (requiere backend/ y frontend/ dentro de APP_DIR)
+docker compose up -d --build
 
-- **Solo servicios de infraestructura (sin montar una aplicación propia):**
+# Solo servicios de infraestructura (sin montar una app en ./app)
+docker compose up -d filebrowser guacd guacamole
+```
 
-  ```bash
-  docker compose up -d filebrowser guacd guacamole
-  ```
-
-### 5. Verificación rápida
+Comprobación rápida:
 
 ```bash
 docker compose ps
 curl -s http://127.0.0.1:8080/api/health
-docker logs filebrowser   # Muestra la contraseña inicial generada para el usuario admin
+docker logs filebrowser   # Contraseña inicial generada para el usuario admin
 ```
-
-Accesos en la red local (sustituyendo `192.168.1.X` por la IP del servidor):
-
-- **Aplicación web:** `http://192.168.1.X:8080`
-- **FileBrowser:** `http://192.168.1.X:8081`
-- **Adminer:** `http://192.168.1.X:8082`
-- **Apache Guacamole:** `http://192.168.1.X:8085/guacamole`
 
 ---
 
-## Estabilidad y operación 24/7
+## Estabilidad 24/7 y mantenimiento
 
-Para evitar caídas silenciosas en un PC de sobremesa conectado por Wi-Fi USB:
-
-1. **Desactivar suspensión e hibernación en `systemd`:**
+1. **Bloquear suspensión e hibernación en `systemd`:**
 
    ```bash
    sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
    ```
 
-2. **Desactivar ahorro de energía en la interfaz Wi-Fi y en el bus USB (`udev` + `iw`):**
+2. **Desactivar ahorro de energía del Wi-Fi USB (`udev` + `iw`):**
 
    ```bash
    sudo apt install -y iw
@@ -223,7 +261,6 @@ Para evitar caídas silenciosas en un PC de sobremesa conectado por Wi-Fi USB:
    echo 'ACTION=="add", SUBSYSTEM=="net", KERNEL=="wl*", RUN+="/usr/sbin/iw dev $name set power_save off"' \
      | sudo tee /etc/udev/rules.d/70-wifi-powersave.rules > /dev/null
 
-   # Evita autosuspend en el adaptador USB Realtek RTL8812BU (VID:PID genérico 0bda:b812)
    echo 'ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="b812", TEST=="power/control", ATTR{power/control}="on"' \
      | sudo tee /etc/udev/rules.d/70-wifi-usb-on.rules > /dev/null
 
@@ -231,32 +268,33 @@ Para evitar caídas silenciosas en un PC de sobremesa conectado por Wi-Fi USB:
    sudo iw dev <tu-interfaz-wifi> set power_save off
    ```
 
-3. **Arranque desatendido tras cortes de luz:** instalación sin cifrado LUKS en disco y política `restart: unless-stopped` en todos los servicios para que el servidor vuelva a estar operativo automáticamente en ~30 segundos tras reiniciar.
+3. **Actualizaciones de seguridad y vigilancia del disco:**
+   - `unattended-upgrades` activo solo para parches de seguridad del sistema.
+   - `smartmontools` / `smartd` vigilando el estado SMART del WD20EARX.
+   - Instalación sin cifrado LUKS + `restart: unless-stopped` para recuperar el servicio automáticamente tras un corte eléctrico.
 
 ---
 
-## Backups automatizados de PostgreSQL
+## Backups y restauración
 
-El script [`scripts/backup-db.sh`](scripts/backup-db.sh) automatiza copias de seguridad consistentes de PostgreSQL:
+El script [`scripts/backup-db.sh`](scripts/backup-db.sh) corre a diario a las `03:30` con `set -euo pipefail` y `umask 077`:
 
-- Ejecución estricta con `set -euo pipefail` y `umask 077` (archivos legibles solo por el propietario).
-- Volcado lógico mediante `docker exec ... pg_dump | gzip` a archivos `.sql.gz` con marca de tiempo.
-- Verificación de integridad del archivo comprimido (`gzip -t`) y de que el volcado descomprimido no esté vacío, eliminando restos parciales en caso de error.
-- Rotación automática que borra copias con más de **14 días** (`RETENTION_DAYS`).
+- **Base de datos:** `pg_dump --clean --if-exists` comprimido con `gzip`, verificado con `gzip -t` y comprobando que el contenido descomprimido no esté vacío.
+- **Configuración:** archivo `config_<fecha>.tar.gz` con `guacamole/`, `filebrowser/settings.json`, `.env` y `docker-compose.yml`, validado con `tar -tzf`.
+- **Retención local:** **14 días** mediante `find ... -mtime +13` (con `+14` se conservaban ~15 días).
+- **Copia a segundo equipo de la LAN:** una tarea diaria copia automáticamente los backups por `scp` a un segundo equipo de la red local (solo cuando el servidor responde).
+- **Pendiente (regla 3-2-1):** añadir una copia cifrada fuera de casa (por ejemplo `rclone crypt` o almacenamiento externo) para cubrir fallos físicos o robo en la vivienda.
 
-### Programación en `cron` (diario a las 03:30)
+### Programación en `cron` y restauración
 
 ```bash
 chmod +x scripts/backup-db.sh
-
-# Prueba manual inmediata
 ./scripts/backup-db.sh
 
-# Programar ejecución diaria a las 03:30 (ajusta la ruta real del repositorio)
 (crontab -l 2>/dev/null | grep -v backup-db.sh; echo "30 3 * * * /ruta/al/repo/scripts/backup-db.sh >> /ruta/al/repo/backups/backup.log 2>&1") | crontab -
 ```
 
-### Restauración manual
+Restauración manual (probada sobre una base de datos temporal sin afectar a `app_db`; gracias a `--clean --if-exists` limpia objetos previos antes de recrearlos):
 
 ```bash
 gunzip -c backups/app_db_YYYY-MM-DD_HH-MM.sql.gz \
@@ -265,29 +303,34 @@ gunzip -c backups/app_db_YYYY-MM-DD_HH-MM.sql.gz \
 
 ---
 
-## Decisiones técnicas y problemas reales resueltos
+## Problemas reales resueltos
 
-- **Elección de chipset Wi-Fi para Linux:** se seleccionó un adaptador basado en **Realtek RTL8812BU** (`rtw88_8822bu` integrado de serie desde el kernel Linux 6.2+) y se descartaron modelos económicos basados en **AIC8800**, evitando compilar drivers externos tras cada actualización del kernel.
-- **Ampliación del volumen LVM tras la instalación:** el instalador estándar de Ubuntu Server asigna por defecto 100 GB al volumen lógico raíz aunque el disco sea de 2 TB; se expandió el volumen lógico y el sistema de archivos `ext4` para aprovechar los 1,8 TB reales.
-- **Error `unexpected end of JSON input` en FileBrowser:** montar un `settings.json` vacío (0 bytes) impide arrancar el contenedor; incluir un JSON mínimo válido en [`filebrowser/settings.json`](filebrowser/settings.json) resolvió el arranque limpio.
-- **Conexión SSH al host desde Apache Guacamole:** aunque el portal web corre en `guacamole`, es el daemon `guacd` quien abre el socket TCP saliente; declarar `extra_hosts: ["host.docker.internal:host-gateway"]` en `guacd` permitió abrir sesiones SSH al host Ubuntu directamente desde el navegador.
-- **Límites de heap en runtimes pesados:** combinar `mem_limit` a nivel de cgroup con `NODE_OPTIONS="--max-old-space-size=384"` en Node 22 y `JAVA_OPTS="-Xmx384m"` en la JVM de Guacamole evita que el recolector de basura supere el límite del contenedor.
+- **Aparcado agresivo de cabezales en el WD Green (`Load_Cycle_Count` 181.081):** al revisar `smartctl` sobre el WD20EARX vi 181.081 ciclos de aparcado de cabezal. Este modelo viene de fábrica con `idle3 = 80` (aparca el cabezal a los 8 segundos de inactividad), lo que en un servidor 24/7 acelera mucho el desgaste mecánico. Lo desactivé con `idle3ctl -d` y dejé `smartd` vigilando el disco.
+- **Adaptador Wi-Fi USB compatible con Linux sin compilar drivers:** descarté adaptadores basados en chipset `AIC8800` (sin soporte en el kernel) y elegí un Realtek `RTL88x2bu`, que funciona de serie con `rtw88_8822bu` desde el kernel 6.2+.
+- **Partición raíz limitada a 100 GB tras instalar Ubuntu Server:** el instalador solo asignó 100 GB al volumen lógico por defecto pese a tener 2 TB; amplié el LVM y `ext4` a `1.8T` con `lvextend` y `resize2fs`.
+- **FileBrowser fallando al arrancar (`unexpected end of JSON input`):** crear un `settings.json` vacío de 0 bytes rompe el arranque del contenedor; montar un JSON mínimo válido en [`filebrowser/settings.json`](filebrowser/settings.json) lo resolvió.
+- **Conexión SSH al host desde Apache Guacamole:** inicialmente añadí `extra_hosts` en `guacamole`, pero quien abre realmente el socket TCP hacia el puerto 22 del host es `guacd`. Dejar `extra_hosts: ["host.docker.internal:host-gateway"]` únicamente en `guacd` hizo funcionar la terminal en el navegador.
+- **Límites de memoria en Node y JVM:** fijar solo `mem_limit` en Docker puede provocar *OOM kills* si el recolector de basura calcula su heap sobre los `6.7Gi` del host; combinarlo con `NODE_OPTIONS="--max-old-space-size=384"` y `JAVA_OPTS="-Xmx384m"` mantiene el uso real muy por debajo del tope.
 
 ---
 
 ## Roadmap
 
-- [ ] **Acceso remoto seguro fuera de la LAN sin abrir puertos en el router:**
-  - **Tailscale** para acceso privado punto a punto desde portátil y móvil.
-  - **Cloudflare Tunnel + Cloudflare Access** para exponer servicios concretos bajo HTTPS con dominio propio y autenticación previa.
-- [ ] **Automatización de despliegues y migraciones SQL** para actualizar la aplicación sin recrear el volumen `app_pgdata`.
-- [ ] **Monitorización ligera** de contenedores, temperatura y espacio en disco con alertas básicas.
+- [x] Fijar versiones exactas de todas las imágenes Docker (sin `:latest`).
+- [x] Pasar la contraseña de Apache Guacamole a hash SHA-256 (`encoding="sha256"`).
+- [x] Activar `unattended-upgrades` para parches de seguridad automáticos.
+- [x] Auditar SMART del disco, desactivar `idle3` en el WD Green y activar `smartd`.
+- [x] Automatizar copia diaria de backups a un segundo equipo de la LAN por `scp`.
+- [ ] Configurar **Tailscale** para acceso remoto seguro fuera de la LAN sin abrir puertos.
+- [ ] Añadir copia cifrada fuera de casa para completar la regla 3-2-1.
+- [ ] Desplegar monitorización ligera (**Uptime Kuma** o **Beszel**).
+- [ ] Poner un reverse proxy con **Caddy** para dejar de acceder por puertos manuales (`8080`, `8081`, `8085`).
 
 ---
 
-## Privacidad y seguridad
+## Privacidad
 
-Este repositorio contiene únicamente plantillas y configuración de infraestructura. Todas las direcciones IP (`192.168.1.X`), nombres de usuario (`tu_usuario`), interfaces y contraseñas son valores genéricos de ejemplo. El archivo [`.gitignore`](.gitignore) bloquea explícitamente `.env`, bases de datos locales (`*.db`), volcados comprimidos (`*.sql.gz`), copias de seguridad (`backups/`) y credenciales reales (`guacamole/user-mapping.xml`).
+Este repositorio solo incluye plantillas y configuración genérica (`192.168.1.X`, `tu_usuario`, nombres `app-*`). El [`.gitignore`](.gitignore) excluye `.env`, bases de datos locales (`*.db`), volcados (`*.sql.gz`, `*.tar.gz`), `backups/`, `data/`, `app/` y `guacamole/user-mapping.xml`.
 
 ---
 
