@@ -1,13 +1,16 @@
 # ==============================================================================
 # Homelab Docker Server — Stack de infraestructura y aplicación full-stack
 # ==============================================================================
-# Redes aisladas:
-#   - app_net:   tráfico interno entre base de datos, API y frontend
-#   - infra_net: servicios de administración y acceso web en la LAN
+# Redes bridge:
+#   - app_net:   base de datos, API, frontend y adminer (bajo demanda)
+#   - infra_net: servicios de infraestructura (filebrowser, guacd, guacamole)
 #
-# Seguridad:
-#   - app-db (5432), app-api (3000) y guacd (4822) NO publican puertos
-#     al host; solo son accesibles desde sus redes internas.
+# Seguridad y notas de red:
+#   - app-db (5432), app-api (3000) y guacd (4822) NO publican puertos al host.
+#   - adminer usa el perfil "admin" y solo se levanta bajo demanda:
+#       docker compose --profile admin up -d adminer
+#   - Los puertos publicados escuchan en 0.0.0.0 (toda la LAN) y Docker inserta
+#     sus propias reglas en iptables/nftables saltándose ufw.
 # ==============================================================================
 
 services:
@@ -15,7 +18,7 @@ services:
   # Stack de aplicación web full-stack (PostgreSQL + API Node + SPA Nginx)
   # ----------------------------------------------------------------------------
   app-db:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     container_name: app-db
     restart: unless-stopped
     mem_limit: 512m
@@ -74,14 +77,14 @@ services:
       - app-api
     networks:
       - app_net
-      - infra_net
 
   # ----------------------------------------------------------------------------
-  # Servicios de infraestructura y administración
+  # Administración bajo demanda (docker compose --profile admin up -d adminer)
   # ----------------------------------------------------------------------------
   adminer:
-    image: adminer:latest
+    image: adminer:6.3.1
     container_name: adminer
+    profiles: ["admin"]
     restart: unless-stopped
     mem_limit: 128m
     ports:
@@ -93,10 +96,12 @@ services:
         condition: service_healthy
     networks:
       - app_net
-      - infra_net
 
+  # ----------------------------------------------------------------------------
+  # Servicios de infraestructura
+  # ----------------------------------------------------------------------------
   filebrowser:
-    image: filebrowser/filebrowser:s6
+    image: filebrowser/filebrowser:v2.63.23-s6
     container_name: filebrowser
     restart: unless-stopped
     mem_limit: 256m
@@ -114,7 +119,7 @@ services:
       - infra_net
 
   guacd:
-    image: guacamole/guacd:latest
+    image: guacamole/guacd:1.6.0
     container_name: guacd
     restart: unless-stopped
     mem_limit: 128m
@@ -125,7 +130,7 @@ services:
       - infra_net
 
   guacamole:
-    image: guacamole/guacamole:latest
+    image: guacamole/guacamole:1.6.0
     container_name: guacamole
     restart: unless-stopped
     mem_limit: 512m
@@ -135,8 +140,6 @@ services:
       GUACD_HOSTNAME: guacd
       GUACAMOLE_HOME: /etc/guacamole
       JAVA_OPTS: "-Xmx384m"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     volumes:
       - ./guacamole:/etc/guacamole:ro
     depends_on:
